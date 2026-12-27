@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador de scoring</title>
+<meta name="claude:search" content="Simulador educativo de riesgo de crédito en español. Se cambian los datos de una solicitud de préstamo y se ve al momento la puntuación, el impago observado en clientes parecidos y qué respuestas restan puntos. Diseño en blanco, negro y verde menta. También: scorecard, calculadora de credit scoring.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--field:light-dark(#b8f5d0,#123b26);--on:light-dark(#0b0b0b,#b8f5d0);--soft:light-dark(#e4e4e4,#333)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,output{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:24px;margin-bottom:14px}p{margin:0;max-width:66ch}
+a{color:inherit}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.res{background:var(--field);color:var(--on);padding:clamp(20px,4vw,48px)}
+.res .in{position:sticky;top:24px}.res>.in>p{margin-top:10px}
+#score{display:block;font-size:clamp(84px,14vw,168px);letter-spacing:-.04em;margin-top:18px;line-height:.95}
+.bar{height:14px;border:2px solid currentColor;margin-top:14px}.bar i{display:block;height:100%;background:currentColor;transition:width .2s}
+.ends{display:flex;justify-content:space-between;font-size:14px;margin-top:4px}
+#msg{font-size:19px;font-weight:600}
+form{padding:clamp(20px,4vw,48px);display:grid;gap:16px;align-content:start}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:5px}label b{float:right}
+select{width:100%;min-height:44px;font:16px Inter,sans-serif;padding:8px 10px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}
+.pre{display:flex;flex-wrap:wrap;gap:8px}button{min-height:44px;padding:8px 14px;font:600 15px Inter,sans-serif;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}button:hover{background:var(--ink);color:var(--bg)}
+@media(max-width:640px){.top{grid-template-columns:minmax(0,1fr)}.res{padding:16px;position:sticky;top:0;z-index:2}.res .in{position:static}h1{font-size:26px}.res .intro,.ends{display:none}#score{font-size:60px;margin-top:4px}.bar{margin-top:4px}.res>.in>p{margin-top:6px}#msg{font-size:15px}}
+</style>
+<main>
+<div class="top">
+<section class="res"><div class="in">
+<h1>¿Qué puntuación tendría este préstamo?</h1>
+<p class="intro">Cambia los datos y mira cómo se mueve. Más puntos, menos riesgo.</p>
+<output id="score" for="duration amount">–</output>
+<div class="bar"><i id="fill"></i></div><div class="ends"><span>148 mínimo</span><span>778 máximo</span></div>
+<p id="msg" aria-live="polite"></p>
+</div></section>
+<form id="f"><div><div class="pre" id="pre"></div></div><div id="fields" style="display:grid;gap:16px"></div></form>
+</div>
+<style>
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(28px,5vw,72px);padding:clamp(28px,5vw,60px) clamp(16px,4vw,48px);border-top:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-bottom:14px}.row small{font-size:14px;grid-column:1/3}
+.tr{grid-column:1/3;height:12px;background:var(--soft)}.tr i{display:block;height:100%;background:var(--ink);transition:width .2s}
+.g{padding:8px 10px;margin-bottom:8px}.g.on{background:var(--field);color:var(--on)}.g .row{margin:0}.g.on .tr i{background:var(--on)}
+#tip{margin-bottom:20px;font-weight:600}
+.note{padding:28px clamp(16px,4vw,48px) 48px;border-top:2px solid var(--ink);display:grid;gap:12px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="two">
+<section><h2>Qué le resta más puntos</h2><p id="tip"></p><div id="why"></div></section>
+<section><h2>Cuánto impagó cada grupo</h2><div id="groups"></div><p>Datos de 250 préstamos que el modelo no había visto. El grupo destacado es el de esta solicitud.</p></section>
+</div>
+<section class="note"><h2>Esto es una demo educativa</h2>
+<p><strong>No sirve para decidir ni solicitar créditos reales.</strong> No pertenece a ningún banco, y lo que eliges no se envía a ningún sitio.</p>
+<p>El modelo se entrenó con German Credit, un conjunto público de 1.000 préstamos antiguos en marcos alemanes (DM), con un 30 % de impagos, mucho más de lo habitual. Algunas etiquetas parecen erróneas: por ejemplo, haber pagado todos los créditos resta puntos, algo sin sentido de negocio.</p>
+<p>No usa sexo, edad ni condición de extranjero. Los puntos muestran asociación, no causa.</p>
+<p><a href="https://github.com/juankaperezgonzalez-sudo/scoring-credito">Ver el código y la explicación en GitHub</a></p></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+// Puntos exactos de la scorecard del notebook 2: [valor original, texto, puntos]
+const V=[
+["duration","Plazo",[["Hasta 12 meses","hasta 12 meses",76],["13-24 meses","de 13 a 24 meses",45],["25-36 meses","de 25 a 36 meses",29],["Más de 36 meses","más de 36 meses",11]]],
+["amount","Importe",[["Hasta 1.500 DM","hasta 1.500 DM",53],["1.501-4.000 DM","de 1.501 a 4.000 DM",58],["4.001-7.500 DM","de 4.001 a 7.500 DM",38],["Más de 7.500 DM","más de 7.500 DM",19]]],
+["status","Cuenta corriente",[["... < 100 DM","En descubierto",5],["0 <= ... < 200 DM","Saldo de 0 a 200 DM",27],["... >= 200 DM / salary for at least 1 year","200 DM o más, o nómina domiciliada",61],["no checking account","Sin cuenta en el banco",115]]],
+["savings","Ahorros",[["... < 100 DM","Menos de 100 DM",31],["100 <= ... < 500 DM","De 100 a 500 DM",42],["500 <= ... < 1000 DM","De 500 a 1.000 DM",94],["... >= 1000 DM","1.000 DM o más",109],["unknown/no savings account","Sin cuenta de ahorro o no consta",100]]],
+["credit_history","Historial de crédito",[["existing credits paid back duly till now","Al corriente de sus créditos actuales",46],["delay in paying off in the past","Retrasos en el pasado",43],["critical account/other credits existing","Cuenta crítica u otros créditos",83],["all credits at this bank paid back duly","Pagó todos sus créditos en este banco",4],["no credits taken/all credits paid back duly","Sin créditos o todos pagados",-12]]],
+["purpose","Finalidad",[["car (new)","Coche nuevo",35],["car (used)","Coche usado",89],["furniture/equipment","Muebles y equipamiento",34],["radio/television","Radio y televisión",44],["domestic appliances","Electrodomésticos",75],["repairs","Reparaciones",45],["education","Educación",18],["retraining","Reciclaje profesional",-7],["business","Negocio",66],["others","Otros",37]]],
+["employment_duration","Antigüedad laboral",[["unemployed","Sin empleo",17],["... < 1 year","Menos de 1 año",21],["1 <= ... < 4 years","De 1 a 4 años",55],["4 <= ... < 7 years","De 4 a 7 años",74],["... >= 7 years","7 años o más",57]]],
+["housing","Vivienda",[["own","En propiedad",55],["rent","De alquiler",39],["for free","Gratuita",35]]],
+["property","Patrimonio",[["real estate","Inmueble",62],["building society savings agreement/life insurance","Ahorro vivienda o seguro de vida",50],["car or other","Coche u otros",50],["unknown/no property","Ninguno o no consta",30]]],
+["other_installment_plans","Otros pagos a plazos",[["none","Ninguno",57],["stores","En comercios",36],["bank","En otro banco",19]]]
+];
+const G=[["Hasta 447 puntos",447,63.5],["De 448 a 512",512,32.3],["De 513 a 592",592,17.7],["Más de 592",1e9,6.3]];
+const pct=n=>n.toLocaleString("es-ES",{minimumFractionDigits:1})+" %";
+const mil=n=>String(n).replace(/\B(?=(\d{3})+$)/g,".");
+const R={duration:[4,60,1,[12,24,36]],amount:[250,15000,250,[1500,4000,7500]]};
+const bin=(id,x)=>{const k=R[id][3].findIndex(t=>x<=t);return k<0?3:k};
+// índice de opción por variable -> total de puntos
+const total=ix=>V.reduce((a,v,i)=>a+v[2][ix[i]][2],0);
+window.scoringTotal=vals=>total(V.map((v)=>v[2].findIndex(o=>o[0]===vals[v[0]])));
+
+$("fields").innerHTML=V.map(([id,n,o])=>R[id]
+ ?`<div><label for="${id}">${n} <b id="${id}V"></b></label><input type="range" id="${id}" min="${R[id][0]}" max="${R[id][1]}" step="${R[id][2]}"></div>`
+ :`<div><label for="${id}">${n}</label><select id="${id}">${o.map((x,i)=>`<option value="${i}">${x[1]}</option>`).join("")}</select></div>`).join("");
+const P=[["Caso intermedio",[30,5000,2,1,0,0,2,1,2,0]],["Más seguro",[10,2000,2,3,0,1,3,0,0,0]],["Más arriesgado",[48,9000,0,0,1,6,1,1,3,2]]];
+const set=a=>V.forEach((v,i)=>$(v[0]).value=a[i]);
+$("pre").innerHTML=P.map((p,i)=>`<button type="button" data-p="${i}">${p[0]}</button>`).join("");
+
+function draw(){
+ const raw=V.map(v=>+$(v[0]).value),ix=V.map((v,i)=>R[v[0]]?bin(v[0],raw[i]):raw[i]),s=total(ix);
+ $("durationV").textContent=raw[0]+" meses";$("amountV").textContent=mil(raw[1])+" DM";
+ $("score").textContent=s;$("fill").style.width=(s-148)/6.3+"%";
+ const g=G.findIndex(x=>s<=x[1]);
+ $("msg").textContent=`En la prueba, impagó el ${pct(G[g][2])} de los clientes con una puntuación parecida.`;
+ $("groups").innerHTML=G.map((x,i)=>`<div class="g${i===g?" on":""}"><div class="row"><span>${x[0]}</span><b>${pct(x[2])}</b><div class="tr"><i style="width:${x[2]}%"></i></div></div></div>`).join("");
+ const d=V.map((v,i)=>{const o=v[2][ix[i]],m=Math.max(...v[2].map(q=>q[2]));return{n:v[1],t:o[1],l:m-o[2],p:o[2],m}}).sort((a,b)=>b.l-a.l);
+ $("why").innerHTML=d.slice(0,5).map(x=>`<div class="row"><b>${x.n}</b><b>${x.l?"−"+x.l:"0"}</b><div class="tr"><i style="width:${x.l/1.2}%"></i></div><small>${x.t}: ${x.p} puntos de ${x.m} posibles</small></div>`).join("");
+ const k=ix[0]?ix[0]-1:0,gain=ix[0]?V[0][2][k][2]-V[0][2][ix[0]][2]:0;
+ $("tip").textContent=gain?`Con un plazo ${k?V[0][2][k][1]:"de hasta 12 meses"} y lo demás igual, ganaría ${gain} puntos.`:"El plazo ya está en su mejor tramo.";
+}
+$("f").addEventListener("input",draw);$("f").addEventListener("change",draw);$("f").addEventListener("submit",e=>e.preventDefault());
+$("pre").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;set(P[b.dataset.p][1]);V.forEach(v=>$(v[0]).dispatchEvent(new Event("input",{bubbles:true})))});
+set(P[0][1]);draw();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
