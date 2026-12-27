@@ -1,3 +1,5 @@
+**[Probar la demo](https://juankaperezgonzalez-sudo.github.io/scoring-credito/)**
+
 # Scoring de crédito: del modelo a la scorecard
 
 Proyecto en Python que estima el riesgo de impago de un préstamo y lo convierte en una tabla de puntos fácil de explicar.
